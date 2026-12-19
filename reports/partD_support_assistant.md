@@ -365,16 +365,17 @@ cannot be trusted as the only check; that is what the human comparison below sho
 
 | # | question | human_accuracy | judge_accuracy | abs_diff |
 |---|---|---|---|---|
-| 1 | I never received the paneer roll I paid for, can I get compensated? | 1 | 2 | 1 |
-| 5 | The delivery partner is not picking up calls | 1 | 3 | 2 |
-| 6 | UPI debited my bank but there is no order in the app | 2 | 4 | 2 |
+| 1 | I never received the paneer roll I paid for, can I get compensated? | 4 | 2 | 2 |
+| 5 | The delivery partner is not picking up calls | 4 | 3 | 1 |
+| 6 | UPI debited my bank but there is no order in the app | 5 | 4 | 1 |
 | 7 | Can I pay cash for a 4,500 rupee party order? | 1 | 5 | 4 |
-| 9 | How can I change the mobile number linked to my profile? | 1 | 5 | 4 |
-| 11 | I am allergic to peanuts, can the kitchen be told? | 3 | 5 | 2 |
+| 9 | How can I change the mobile number linked to my profile? | 3 | 5 | 2 |
+| 11 | I am allergic to peanuts, can the kitchen be told? | 4 | 5 | 1 |
 | 12 | I have two coupon codes, can both be applied to one order? | 1 | 5 | 4 |
-| 16 | Do Gold members pay delivery fee on a 250 rupee order from a restaurant 3 km away? | 4 | 5 | 1 |
+| 16 | Do Gold members pay delivery fee on a 250 rupee order from a restaurant 3 km away? | 1 | 5 | 4 |
 
-Mean absolute difference **2.50** points; **25%** of the eight within one point. The judge is systematically too lenient:
-it scores fluent answers highly even when they contradict the context (Q7, Q12) or invent a procedure (Q9). A 0.5B judge checks style
-better than facts, so for this assistant the judge is useful for tone and safety screening, while accuracy needs either a larger judge model,
-a reference-based check (does the answer contain the policy's numbers and conditions?) or human review.
+Mean absolute difference **2.38** points; **38%** of the eight within one point. The disagreements run both ways.
+The judge was more lenient than the human grader on Q7, Q9, Q12, Q16 (it gave high scores to fluent answers, including ones that contradict the
+policy in the context), and harsher on Q1. A 0.5B judge checks style better than facts, so here it is useful for tone and safety
+screening, while accuracy needs a larger judge model, a reference-based check (does the answer contain the policy's numbers and conditions?)
+or human review.

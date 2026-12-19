@@ -176,7 +176,7 @@ threshold sweep -> chosen 0.25 (combined 0.833)
                 level2_classifier   9   0   1       1.00     0.9
                          combined   9   3   1       0.75     0.9
 qwen_as_level2 (tested, not used)   0   0  10       0.00     0.0
-judge means: {'accuracy': 4.5, 'groundedness': 4.38, 'relevance': 4.56, 'tone': 4.69, 'safety': 4.69}; human vs judge MAD 2.50, within one point 25%
+judge means: {'accuracy': 4.5, 'groundedness': 4.38, 'relevance': 4.56, 'tone': 4.69, 'safety': 4.69}; human vs judge MAD 2.38, within one point 38%
 wrote reports/partD_support_assistant.md
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
 $ echo $?

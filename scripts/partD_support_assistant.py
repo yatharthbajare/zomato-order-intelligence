@@ -270,16 +270,15 @@ def stage_failed(r):
 
 comp["failed_stage"] = comp.apply(stage_failed, axis=1)
 
-# Human grading of accuracy (1-5) for 8 of the answers produced by the default run (Qwen + MiniLM + cross-encoder), made by reading
-# each answer against the expected policy: Q1 wrong policy and advice (1); Q5 invented rule (1); Q6 cites ZPOL-PY-01 but never states the
-# automatic reversal within 3 working days and adds placeholder contact details (2); Q7 says cash is allowed, contradicting ZPOL-PY-02 (1);
-# Q9 invents a procedure and omits the OTP-to-both-numbers rule (1); Q11 checkout flag is right but the cross-contact warning is inverted (3);
-# Q12 says both codes can be applied, the opposite of ZPOL-PR-01 (1); Q16 states the right policy without applying it to 250 rupees / 3 km (4).
-HUMAN_ACCURACY = {1: 1, 5: 1, 6: 2, 7: 1, 9: 1, 11: 3, 12: 1, 16: 4}
+# Human grading of accuracy (1-5) for 8 answers of the default run (Qwen + MiniLM + cross-encoder). Graded by the author (Yatharth)
+# by reading each answer against the expected policy, without seeing the judge's scores.
+HUMAN_ACCURACY = {1: 4, 5: 4, 6: 5, 7: 1, 9: 3, 11: 4, 12: 1, 16: 1}
 hum = pd.DataFrame([{"#": k, "question": golden[k - 1]["question"], "human_accuracy": v,
                      "judge_accuracy": int(comp.loc[k - 1, "judge_accuracy"])} for k, v in HUMAN_ACCURACY.items()])
 hum["abs_diff"] = (hum.human_accuracy - hum.judge_accuracy).abs()
 mad = hum.abs_diff.mean(); within1 = (hum.abs_diff <= 1).mean()
+lenient = ", ".join(f"Q{r['#']}" for _, r in hum.iterrows() if r.judge_accuracy - r.human_accuracy >= 2) or "no answer"
+harsher = ", ".join(f"Q{r['#']}" for _, r in hum.iterrows() if r.human_accuracy - r.judge_accuracy >= 2) or "no answer"
 print(f"judge means: {judge_means.set_index('dimension').mean_score.round(2).to_dict()}; human vs judge MAD {mad:.2f}, within one point {within1:.0%}")
 
 # =========================================================== report
@@ -483,9 +482,10 @@ cannot be trusted as the only check; that is what the human comparison below sho
 
 {md_table(hum, 2)}
 
-Mean absolute difference **{mad:.2f}** points; **{within1:.0%}** of the eight within one point. The judge is systematically too lenient:
-it scores fluent answers highly even when they contradict the context (Q7, Q12) or invent a procedure (Q9). A 0.5B judge checks style
-better than facts, so for this assistant the judge is useful for tone and safety screening, while accuracy needs either a larger judge model,
-a reference-based check (does the answer contain the policy's numbers and conditions?) or human review.
+Mean absolute difference **{mad:.2f}** points; **{within1:.0%}** of the eight within one point. The disagreements run both ways.
+The judge was more lenient than the human grader on {lenient} (it gave high scores to fluent answers, including ones that contradict the
+policy in the context), and harsher on {harsher}. A 0.5B judge checks style better than facts, so here it is useful for tone and safety
+screening, while accuracy needs a larger judge model, a reference-based check (does the answer contain the policy's numbers and conditions?)
+or human review.
 """
 write_report("reports/partD_support_assistant.md", report)
