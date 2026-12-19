@@ -1,0 +1,69 @@
+{
+ "eta": {
+  "model": "Lasso",
+  "version": "eta-bb61a79e",
+  "params": {
+   "alpha": 0.01519911082952933
+  },
+  "raw_inputs": [
+   "restaurant_id",
+   "order_ts",
+   "city",
+   "items",
+   "order_value_inr",
+   "distance_km",
+   "rider_load",
+   "weather",
+   "payment_mode",
+   "promo_used"
+  ],
+  "features": [
+   "items",
+   "order_value_inr",
+   "distance_km",
+   "rider_load",
+   "promo_used",
+   "rest_rating",
+   "avg_prep_min",
+   "price_tier",
+   "hour_sin",
+   "hour_cos",
+   "is_peak",
+   "restaurant_freq",
+   "distance_x_rain",
+   "city",
+   "weather",
+   "payment_mode",
+   "cuisine",
+   "distance_band"
+  ],
+  "test_rmse": 5.5688767352928945,
+  "baseline_rmse": 14.749624085190185
+ },
+ "cancel": {
+  "model": "(e) XGBoost, scale_pos_weight",
+  "version": "cancel-e4146474",
+  "features": [
+   "items",
+   "order_value_inr",
+   "distance_km",
+   "rider_load",
+   "promo_used",
+   "rest_rating",
+   "avg_prep_min",
+   "price_tier",
+   "hour_sin",
+   "hour_cos",
+   "is_peak",
+   "restaurant_freq",
+   "distance_x_rain",
+   "city",
+   "weather",
+   "payment_mode",
+   "cuisine",
+   "distance_band"
+  ],
+  "threshold": 0.57,
+  "test_pr_auc": 0.31650901489161143
+ }
+}
