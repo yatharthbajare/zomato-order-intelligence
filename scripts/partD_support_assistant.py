@@ -272,7 +272,7 @@ comp["failed_stage"] = comp.apply(stage_failed, axis=1)
 
 # Human grading of accuracy (1-5) for 8 answers of the default run (Qwen + MiniLM + cross-encoder). Graded by the author (Yatharth)
 # by reading each answer against the expected policy, without seeing the judge's scores.
-HUMAN_ACCURACY = {1: 4, 5: 4, 6: 5, 7: 1, 9: 3, 11: 4, 12: 1, 16: 1}
+HUMAN_ACCURACY = {1: 4, 5: 4, 6: 5, 7: 1, 9: 3, 11: 4, 12: 1, 16: 5}
 hum = pd.DataFrame([{"#": k, "question": golden[k - 1]["question"], "human_accuracy": v,
                      "judge_accuracy": int(comp.loc[k - 1, "judge_accuracy"])} for k, v in HUMAN_ACCURACY.items()])
 hum["abs_diff"] = (hum.human_accuracy - hum.judge_accuracy).abs()

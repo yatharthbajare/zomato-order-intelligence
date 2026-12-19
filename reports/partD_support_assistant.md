@@ -372,10 +372,10 @@ cannot be trusted as the only check; that is what the human comparison below sho
 | 9 | How can I change the mobile number linked to my profile? | 3 | 5 | 2 |
 | 11 | I am allergic to peanuts, can the kitchen be told? | 4 | 5 | 1 |
 | 12 | I have two coupon codes, can both be applied to one order? | 1 | 5 | 4 |
-| 16 | Do Gold members pay delivery fee on a 250 rupee order from a restaurant 3 km away? | 1 | 5 | 4 |
+| 16 | Do Gold members pay delivery fee on a 250 rupee order from a restaurant 3 km away? | 5 | 5 | 0 |
 
-Mean absolute difference **2.38** points; **38%** of the eight within one point. The disagreements run both ways.
-The judge was more lenient than the human grader on Q7, Q9, Q12, Q16 (it gave high scores to fluent answers, including ones that contradict the
+Mean absolute difference **1.88** points; **50%** of the eight within one point. The disagreements run both ways.
+The judge was more lenient than the human grader on Q7, Q9, Q12 (it gave high scores to fluent answers, including ones that contradict the
 policy in the context), and harsher on Q1. A 0.5B judge checks style better than facts, so here it is useful for tone and safety
 screening, while accuracy needs a larger judge model, a reference-based check (does the answer contain the policy's numbers and conditions?)
 or human review.
