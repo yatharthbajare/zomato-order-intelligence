@@ -1,0 +1,8 @@
+{
+ "threshold": 0.57,
+ "chosen_on": "training out-of-fold probabilities (5-fold stratified, seed 42)",
+ "cost_fn_inr": 120,
+ "cost_fp_inr": 15,
+ "model": "(e) XGBoost, scale_pos_weight",
+ "oof_cost_per_1000": 5733.173076923076
+}
