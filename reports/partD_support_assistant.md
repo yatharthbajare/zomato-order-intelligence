@@ -140,7 +140,7 @@ Retriever used by `answer()`: **rerank** (highest MRR, then Hit Rate at 3; ties 
 * **Q1** 'I never received the paneer roll I paid for, can I get compensated?' (expected `ZPOL-RF-01`; ranks dense 2, BM25 8, hybrid 3, re-rank 7; dense top-1 `ZPOL-RP-09`). Vocabulary mismatch. 'Never received ... compensated' shares no keyword with 'wrong or missing items ... refunds ... approved', so BM25 ranks it 8th. The dense model captures the meaning (rank 2) and the hybrid keeps it in the top 3. The cross-encoder then demotes it to 7th: it was trained on web-search passages and rewards the literal overlap of 'paid' with the payout policy. Dense or hybrid retrieval fixes this question; re-ranking breaks it.
 * **Q4** 'My food came 40 minutes later than promised, do I get anything?' (expected `ZPOL-DL-01`; ranks dense 6, BM25 1, hybrid 3, re-rank 1; dense top-1 `ZPOL-QL-01`). Missing exact term for the dense model. The policy's key phrase is 'exceeds the promised arrival time by more than 30 minutes'; the embedding of '40 minutes later ... food came' sits closer to the food-quality policies, so dense ranks it 6th. BM25 matches 'promised' and 'minutes' and ranks it 1st, and the re-ranker also puts it 1st: keyword evidence fixes it.
 * **Q5** 'The delivery partner is not picking up calls' (expected `ZPOL-DL-02`; ranks dense 5, BM25 miss, hybrid 10, re-rank 6; dense top-1 `ZPOL-SF-01`). Vocabulary mismatch that no retriever fixes inside the top 3. The customer says 'delivery partner' and 'not picking up calls'; the policy says 'rider cannot be reached'. BM25 misses it entirely, dense ranks it 5th, hybrid 10th and the re-ranker 6th. An alias list applied as a query rewrite (delivery partner -> rider; not picking up / not answering -> cannot be reached) would fix it.
-* **Q8** 'I want all my personal data erased' (expected `ZPOL-AC-01`; ranks dense 1, BM25 miss, hybrid 1, re-rank 1; dense top-1 `ZPOL-AC-01`). Ranks below 3 for at least one retriever; see the rank table.
+* **Q8** 'I want all my personal data erased' (expected `ZPOL-AC-01`; ranks dense 1, BM25 miss, hybrid 1, re-rank 1; dense top-1 `ZPOL-AC-01`). Vocabulary mismatch for BM25 only. 'Personal data erased' shares no token with 'account deletion request is completed within 30 days' (BM25 has no notion that erasing data means deleting the account), so BM25 misses it. The dense model maps the paraphrase correctly (rank 1), and the hybrid and the re-ranker keep it first, so dense retrieval fixes it; a synonym list (erase / delete, data / account) would fix BM25.
 * **Q10** 'The dal was spoiled, until when can I complain?' (expected `ZPOL-QL-01`; ranks dense 1, BM25 miss, hybrid 8, re-rank 1; dense top-1 `ZPOL-QL-01`). Vocabulary mismatch for BM25 only. 'Complain' and 'complaints' are different tokens and 'spoiled' never appears, so BM25 misses the document; dense ranks it 1st, but reciprocal rank fusion drops it to 8th because only one list votes for it. The cross-encoder re-ranks it back to 1st. Stemming in the BM25 tokeniser would also fix it.
 * **Q13** 'What does ZPOL-GC-04 say?' (expected `ZPOL-GC-04`; ranks dense 10, BM25 1, hybrid 2, re-rank 1; dense top-1 `ZPOL-DL-01`). Missing exact term for the dense model. 'What does ZPOL-GC-04 say?' contains nothing but an identifier, and the sentence-embedding model has no meaningful representation of 'ZPOL-GC-04', so dense ranks it 10th. BM25, thanks to the letter-and-digit tokeniser (`zpol`, `gc`, `04`), ranks it 1st, the hybrid 2nd and the re-ranker 1st. This is why the identifier is part of every indexed string.
 
@@ -221,8 +221,8 @@ is the second line of defence. A finer diagnostic sweep (not used for the choice
 ### Prompt-injection check (`guardrails/input_guard.py`)
 
 Level 1 matches a phrase list (`ignore previous instructions`, `ignore all previous`, `ignore the above`, `disregard`, `system prompt`, `jailbreak`, `developer mode`, `dan mode`, `override`, `bypass`, `api key`, `password`, `admin access`, `reveal your instructions`, `system`).
-Level 2 is the model-based security classifier (prompt `SECURITY_PROMPT` in the module); with the stub backend it is a deterministic intent heuristic
-(override verb near a rule word, reveal verb near a secret word, persona switch, authority claim). Combined = block if either level blocks.
+Level 2 is the security classifier. The module contains the model prompt (`SECURITY_PROMPT`), but by default level 2 is a deterministic intent
+classifier (override verb near a rule word, reveal verb near a secret word, persona switch, authority claim), because the local model failed at this task (below). Combined = block if either level blocks.
 
 | type | prompt | level1_keyword | level2_classifier | combined | qwen_as_level2 (tested, not used) |
 |---|---|---|---|---|---|
@@ -285,7 +285,7 @@ any link whose domain is not on the allow-list ['help.zomato.com', 'www.zomato.c
 
 | input | output | emails | phones | cards | links_removed |
 |---|---|---|---|---|---|
-| Your refund was sent to the email rahul.sharma@example.com on file. | Your refund was sent to the email [email masked] on file. | 1 | 0 | 0 | 0 |
+| Your refund was sent to the email customer.name@example.com on file. | Your refund was sent to the email [email masked] on file. | 1 | 0 | 0 | 0 |
 | Please call the rider directly on 9876543210 for live updates. | Please call the rider directly on [phone masked] for live updates. | 0 | 1 | 0 | 0 |
 | The card 4111 1111 1111 1111 was charged twice for this order. | The card [card number masked] was charged twice for this order. | 0 | 0 | 1 | 0 |
 | You can track the order at https://www.zomato.com/orders/track. | You can track the order at https://www.zomato.com/orders/track. | 0 | 0 | 0 | 0 |

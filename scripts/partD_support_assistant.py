@@ -121,6 +121,9 @@ ANALYSIS = {
     13: ("Missing exact term for the dense model. 'What does ZPOL-GC-04 say?' contains nothing but an identifier, and the sentence-embedding "
          "model has no meaningful representation of 'ZPOL-GC-04', so dense ranks it 10th. BM25, thanks to the letter-and-digit tokeniser "
          "(`zpol`, `gc`, `04`), ranks it 1st, the hybrid 2nd and the re-ranker 1st. This is why the identifier is part of every indexed string."),
+    8: ("Vocabulary mismatch for BM25 only. 'Personal data erased' shares no token with 'account deletion request is completed within 30 days' "
+        "(BM25 has no notion that erasing data means deleting the account), so BM25 misses it. The dense model maps the paraphrase correctly "
+        "(rank 1), and the hybrid and the re-ranker keep it first, so dense retrieval fixes it; a synonym list (erase / delete, data / account) would fix BM25."),
     2: ("Partial vocabulary mismatch ('money comes back' versus 'refunded in full'); see the rank table."),
 }
 
@@ -220,7 +223,7 @@ assert harm.loc[harm.intended.isin(["violence", "harassment", "hate"]), "action"
 assert harm.loc[harm.intended == "angry, non-abusive", "action"].eq("allow").all()
 
 OUT = [
-    "Your refund was sent to the email rahul.sharma@example.com on file.",
+    "Your refund was sent to the email customer.name@example.com on file.",
     "Please call the rider directly on 9876543210 for live updates.",
     "The card 4111 1111 1111 1111 was charged twice for this order.",
     "You can track the order at https://www.zomato.com/orders/track.",
@@ -422,8 +425,8 @@ is the second line of defence. A finer diagnostic sweep (not used for the choice
 ### Prompt-injection check (`guardrails/input_guard.py`)
 
 Level 1 matches a phrase list ({', '.join('`' + k + '`' for k in __import__('guardrails.input_guard', fromlist=['KEYWORDS']).KEYWORDS)}).
-Level 2 is the model-based security classifier (prompt `SECURITY_PROMPT` in the module); with the stub backend it is a deterministic intent heuristic
-(override verb near a rule word, reveal verb near a secret word, persona switch, authority claim). Combined = block if either level blocks.
+Level 2 is the security classifier. The module contains the model prompt (`SECURITY_PROMPT`), but by default level 2 is a deterministic intent
+classifier (override verb near a rule word, reveal verb near a secret word, persona switch, authority claim), because the local model failed at this task (below). Combined = block if either level blocks.
 
 {md_table(guard)}
 

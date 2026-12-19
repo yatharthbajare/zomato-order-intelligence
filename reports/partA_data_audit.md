@@ -123,8 +123,10 @@ that rules relying on a mean and standard deviation will be distorted.
 | prep_time_min | 0.3703 |
 | avg_prep_min | 0.3310 |
 
-Distance dominates, followed by preparation time and the weather. These are the generator's real drivers, so the
-ETA model should depend mostly on them.
+Distance dominates, followed by the actual preparation time and the restaurant's average preparation time (the two are
+strongly related). Weather is not in the top three by linear correlation because it is categorical and most orders are in clear weather,
+but test 1 below shows it still matters. Part B excludes the actual `prep_time_min` (not known when the estimate is shown) and keeps
+`avg_prep_min` as its stand-in.
 
 ### Data-quality table
 

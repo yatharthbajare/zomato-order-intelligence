@@ -57,7 +57,7 @@
 |---|---|---|---|---|
 | R1 | Input drift (new city, monsoon, longer trips) degrades the ETA | medium | high | weekly PSI/KS on all inputs (`mlops/drift.py`); retraining rule in the Part E report |
 | R2 | Cancel-risk flags fall unevenly on cash-on-delivery customers or some cities | medium | medium | per-city and per-payment-mode flag rates in monitoring; flag only triggers a polite confirmation; human decision in the high band |
-| R3 | Support assistant states a policy that does not exist | low (stub returns verbatim text) | high | threshold guard, "answer only from context" prompt, judge groundedness score, human review of low-similarity answers |
+| R3 | Support assistant states a policy that does not exist or contradicts the retrieved one (seen in Part D: Q7, Q12) | medium | high | threshold guard, "answer only from context" prompt, judge groundedness score, human review of low-similarity answers |
 | R4 | Prompt injection or data exfiltration through `/support/ask` | medium | high | two-level input guard, output guard masking PII and unknown links, no secrets in prompts |
 | R5 | Personal data leaks through prediction logs | low | high | logs carry no identifiers or request bodies; `logs/` is gitignored |
 | R6 | A tampered model file executes code on load | low | high | load only from `models/` in this repository; SHA-256 hashes recorded in the reports and model cards |
