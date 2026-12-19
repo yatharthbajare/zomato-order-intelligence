@@ -116,6 +116,9 @@ privacy = pd.DataFrame([
 
 # ------------------------------------------------------------------ report
 dt = drift_test.copy(); ds = drift_shift.copy()
+logs_df = pd.read_json("logs/predictions.jsonl", lines=True)
+per_ep = logs_df.groupby("endpoint").latency_ms.agg(requests="count", p50_ms=lambda x: x.quantile(0.5), p95_ms=lambda x: x.quantile(0.95),
+                                                    p99_ms=lambda x: x.quantile(0.99)).reset_index()
 latency_tbl = pd.DataFrame([{"measure": "in-handler latency (model + guards)", **{k: v for k, v in lat["server_model_latency_ms"].items() if k != "n"}},
                             {"measure": "client round trip (TestClient)", **lat["client_round_trip_ms"]}])
 report = f"""
@@ -142,8 +145,8 @@ Model versions: ETA `{meta['eta']['version']}` ({meta['eta']['model']}), cancel-
 
 `requirements.txt` pins every package the code imports (full reproduction, including PyTorch, `transformers` and `sentence-transformers` for
 the optional local-model path). The `Dockerfile` starts from `python:3.12-slim`, sets `WORKDIR /app`, copies and installs
-`requirements-api.txt` (the pinned subset the API imports; no PyTorch, so no multi-gigabyte CUDA layers) before copying the code, rebuilds the
-Chroma store and starts `uvicorn app.main:app --host 0.0.0.0 --port 8000`. Build and run evidence is in the verification log.
+`requirements-api.txt` (the pinned subset the API needs; no PyTorch, so no multi-gigabyte CUDA layers) before copying the code, sets the Part D
+fallback backends (`SUPPORT_LLM=stub`, `EMBEDDING_BACKEND=tfidf`, `RERANKER=none`), rebuilds the Chroma store and starts `uvicorn app.main:app --host 0.0.0.0 --port 8000`. Build and run evidence is in the verification log.
 
 ## 3. Release gates (`mlops/pipeline_gates.py`)
 
@@ -165,7 +168,12 @@ distribution. Latency over {lat['requests']} simulated requests (90 ETA, 90 canc
 
 {md_table(latency_tbl, 2)}
 
-The P99 matters more than the average because the slowest 1 percent of requests is what real customers experience at checkout at peak
+By endpoint (from the log lines of the same run):
+
+{md_table(per_ep, 2)}
+
+The prediction endpoints answer in milliseconds; `/support/ask` runs a 0.5B language model on CPU and dominates the tail, so it should
+run on its own workers (or a GPU) with its own latency budget. The P99 matters more than the average because the slowest 1 percent of requests is what real customers experience at checkout at peak
 hours (thousands of orders an hour means dozens of customers every hour hit the tail), and an average hides those spikes completely.
 Twenty sample log lines are pasted in the verification log.
 

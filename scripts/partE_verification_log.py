@@ -12,7 +12,8 @@ import time
 
 MARKER = "<!-- docker-evidence -->"
 PY = sys.executable
-ENV = {**os.environ, "PYTHONPATH": ".", "PYTHONWARNINGS": "ignore"}
+ENV = {**os.environ, "PYTHONPATH": ".", "PYTHONWARNINGS": "ignore", "TRANSFORMERS_VERBOSITY": "error",
+       "HF_HUB_DISABLE_PROGRESS_BARS": "1", "TQDM_DISABLE": "1"}
 STEPS = [
     ("Generate the data", "python data/generate_data.py"),
     ("Part A: clean, audit, split", "PYTHONPATH=. python scripts/partA_clean_and_audit.py"),
@@ -42,7 +43,7 @@ parts = [f"""# Verification log
 
 Every command below was run from the repository root, in this order, by `scripts/partE_verification_log.py`, which pastes each command's
 output (stdout and stderr) verbatim together with its exit status. Environment: Python {platform.python_version()} on {platform.system()} {platform.machine()},
-`PYTHONWARNINGS=ignore` to keep library deprecation warnings out of the log. Run date: {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}.
+`PYTHONWARNINGS=ignore`, `TRANSFORMERS_VERBOSITY=error` and progress bars disabled to keep library noise out of the log. Run date: {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}.
 """]
 for title, cmd in STEPS:
     t0 = time.time()

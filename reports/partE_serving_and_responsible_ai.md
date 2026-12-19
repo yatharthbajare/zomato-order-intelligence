@@ -21,8 +21,8 @@ Model versions: ETA `eta-bb61a79e` (Lasso), cancel-risk `cancel-e4146474` ((e) X
 
 `requirements.txt` pins every package the code imports (full reproduction, including PyTorch, `transformers` and `sentence-transformers` for
 the optional local-model path). The `Dockerfile` starts from `python:3.12-slim`, sets `WORKDIR /app`, copies and installs
-`requirements-api.txt` (the pinned subset the API imports; no PyTorch, so no multi-gigabyte CUDA layers) before copying the code, rebuilds the
-Chroma store and starts `uvicorn app.main:app --host 0.0.0.0 --port 8000`. Build and run evidence is in the verification log.
+`requirements-api.txt` (the pinned subset the API needs; no PyTorch, so no multi-gigabyte CUDA layers) before copying the code, sets the Part D
+fallback backends (`SUPPORT_LLM=stub`, `EMBEDDING_BACKEND=tfidf`, `RERANKER=none`), rebuilds the Chroma store and starts `uvicorn app.main:app --host 0.0.0.0 --port 8000`. Build and run evidence is in the verification log.
 
 ## 3. Release gates (`mlops/pipeline_gates.py`)
 
@@ -44,10 +44,19 @@ distribution. Latency over 200 simulated requests (90 ETA, 90 cancel-risk, 20 su
 
 | measure | p50_ms | p95_ms | p99_ms | mean_ms |
 |---|---|---|---|---|
-| in-handler latency (model + guards) | 12.33 | 15.94 | 18.64 | 12.03 |
-| client round trip (TestClient) | 15.56 | 19.30 | 22.63 | 15.29 |
+| in-handler latency (model + guards) | 13.02 | 2,161.57 | 5,572.13 | 317.17 |
+| client round trip (TestClient) | 16.51 | 2,164.98 | 5,577.34 | 320.65 |
 
-The P99 matters more than the average because the slowest 1 percent of requests is what real customers experience at checkout at peak
+By endpoint (from the log lines of the same run):
+
+| endpoint | requests | p50_ms | p95_ms | p99_ms |
+|---|---|---|---|---|
+| /predict/cancel-risk | 90 | 13.57 | 17.53 | 20.07 |
+| /predict/eta | 90 | 12.33 | 15.42 | 18.13 |
+| /support/ask | 20 | 2,189.33 | 5,852.73 | 7,511.46 |
+
+The prediction endpoints answer in milliseconds; `/support/ask` runs a 0.5B language model on CPU and dominates the tail, so it should
+run on its own workers (or a GPU) with its own latency budget. The P99 matters more than the average because the slowest 1 percent of requests is what real customers experience at checkout at peak
 hours (thousands of orders an hour means dozens of customers every hour hit the tail), and an average hides those spikes completely.
 Twenty sample log lines are pasted in the verification log.
 

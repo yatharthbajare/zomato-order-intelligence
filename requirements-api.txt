@@ -1,5 +1,5 @@
 # Pinned subset needed to serve the API (app/, guardrails/, mlops/, src/ imports). Used by the Dockerfile.
-# PyTorch / transformers are not imported at serving time (stub LLM + TF-IDF retrieval by default), so they are left out.
+# The image serves the fallback path (SUPPORT_LLM=stub, EMBEDDING_BACKEND=tfidf, RERANKER=none set in the Dockerfile), so PyTorch / transformers are left out.
 numpy==2.5.5
 pandas==3.1.2
 scipy==1.18.1

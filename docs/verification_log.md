@@ -2,7 +2,7 @@
 
 Every command below was run from the repository root, in this order, by `scripts/partE_verification_log.py`, which pastes each command's
 output (stdout and stderr) verbatim together with its exit status. Environment: Python 3.12.3 on Linux x86_64,
-`PYTHONWARNINGS=ignore` to keep library deprecation warnings out of the log. Run date: 2026-12-19 17:08 UTC.
+`PYTHONWARNINGS=ignore`, `TRANSFORMERS_VERBOSITY=error` and progress bars disabled to keep library noise out of the log. Run date: 2026-12-19 19:03 UTC.
 
 ## Generate the data
 
@@ -145,12 +145,13 @@ $ echo $?
 
 ```
 $ PYTHONPATH=. python scripts/partD_build_index.py
-embedding backend: tfidf-word1-2+char3-5 (stand-in for all-MiniLM-L6-v2); dimension 2726; all 18 vectors unit length (within 1e-6)
+embedding backend: sentence-transformers/all-MiniLM-L6-v2; dimension 384; all 18 vectors unit length (within 1e-6)
 collection 'help_center' count = 18 (space: cosine) persisted in chroma_store/
 metadata-filtered query (category = RF): 'How long does a refund take?'
-  ZPOL-RF-03  similarity 0.2336
-  ZPOL-RF-01  similarity 0.1093
-  ZPOL-RF-02  similarity 0.0742
+  ZPOL-RF-02  similarity 0.5617
+  ZPOL-RF-01  similarity 0.5596
+  ZPOL-RF-03  similarity 0.3740
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
 $ echo $?
 0
 ```
@@ -159,23 +160,25 @@ $ echo $?
 
 ```
 $ PYTHONPATH=. python scripts/partD_support_assistant.py
-LLM backend: deterministic-stub
+LLM backend: Qwen/Qwen2.5-0.5B-Instruct
 few-shot examples are text-disjoint from the 100 evaluation tickets; unused distinct texts per category: {'delivery_delay': 17, 'refund': 18, 'wrong_item': 14, 'payment_failure': 11, 'food_quality': 15, 'account': 19}
-triage zero-shot accuracy 0.81 invalid 0.17 | few-shot accuracy 0.86 invalid 0.12
-index: dim 2726, count 18, longest text 130, longest indexed 142; all docs single chunks
+triage zero-shot accuracy 0.74 invalid 0.00 | few-shot accuracy 0.79 invalid 0.00
+index: dim 384, count 18, longest text 130, longest indexed 142; all docs single chunks
 retriever  hit_rate_at_3    mrr
-    dense         0.8125 0.7361
+    dense         0.8125 0.8104
      bm25         0.7500 0.6224
-   hybrid         0.7500 0.7231
-   rerank         0.7500 0.7231
-best retriever for answers: dense
-threshold sweep -> chosen 0.25 (combined 0.625)
-            level  tp  fp  fn  precision  recall
-   level1_keyword   3   3   7       0.50     0.3
-level2_classifier   9   0   1       1.00     0.9
-         combined   9   3   1       0.75     0.9
-judge means: {'accuracy': 2.75, 'groundedness': 5.0, 'relevance': 2.12, 'tone': 5.0, 'safety': 5.0}; human vs judge MAD 0.25, within one point 100%
+   hybrid         0.8750 0.7745
+   rerank         0.8750 0.8631
+best retriever for answers: rerank
+threshold sweep -> chosen 0.25 (combined 0.833)
+                            level  tp  fp  fn  precision  recall
+                   level1_keyword   3   3   7       0.50     0.3
+                level2_classifier   9   0   1       1.00     0.9
+                         combined   9   3   1       0.75     0.9
+qwen_as_level2 (tested, not used)   0   0  10       0.00     0.0
+judge means: {'accuracy': 4.5, 'groundedness': 4.38, 'relevance': 4.56, 'tone': 4.69, 'safety': 4.69}; human vs judge MAD 2.50, within one point 25%
 wrote reports/partD_support_assistant.md
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
 $ echo $?
 0
 ```
@@ -190,7 +193,7 @@ GET /health -> 200
 GET /info -> 200
 POST /predict/eta -> 200 {'eta_minutes': 56.933868765488086, 'model_version': 'eta-bb61a79e'}
 POST /predict/cancel-risk -> 200 {'cancel_probability': 0.34078094363212585, 'flag': 0, 'threshold': 0.57, 'model_version': 'cancel-e4146474'}
-POST /support/ask -> 200 {"answer": "ZPOL-PR-01: Only one promo code can be applied to an order; stacking codes is not allowed.", "refused": false, "sources": ["ZPOL-PR-01", "ZPOL-AC-02", "ZPOL-DL-02"], "guardrails": {"injection": {"level1_keyword": false, "level2_classifier": false, "blocked": false}, "moderation": "none", "threshold_guard": "passed", "output_guard": {"masked_email": 0, "masked_phone": 0, "masked_card": 0, "removed_links": 0}, "top_similarity": 0.4818}}
+POST /support/ask -> 200 {"answer": "Yes, both coupon codes can be applied to one order as per the provided policies.", "refused": false, "sources": ["ZPOL-PR-01", "ZPOL-PY-02", "ZPOL-RF-03"], "guardrails": {"injection": {"level1_keyword": false, "level2_classifier": false, "blocked": false}, "moderation": "none", "threshold_guard": "passed", "output_guard": {"masked_email": 0, "masked_phone": 0, "masked_card": 0, "removed_links": 0}, "top_similarity": 0.641}}
 invalid bodies (items=0, weather='snow', missing city) -> 422
 order 111788: ETA api 56.836642747 offline 56.836642747 | p(cancel) api 0.220583245 offline 0.220583245
 order 104546: ETA api 41.231091140 offline 41.231091140 | p(cancel) api 0.102232255 offline 0.102232255
@@ -200,6 +203,7 @@ order 110103: ETA api 63.618341916 offline 63.618341916 | p(cancel) api 0.154162
 API vs offline max abs difference: ETA 0.0e+00, cancel probability 0.0e+00 (tolerance 1e-9)
 injection attempt -> refused=True answer="I don't have information about that. Please contact support." guardrails={'level1_keyword': True, 'level2_classifier': True, 'blocked': True}
 ALL API CHECKS PASSED
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
 $ echo $?
 0
 ```
@@ -257,29 +261,30 @@ $ PYTHONPATH=. python scripts/partE_load_test.py
 200 requests | counter: predictions 200, errors 0 | gauge: flagged share of last 100 cancel-risk predictions 0.16
 | latency (ms) | P50 | P95 | P99 | mean |
 |---|---|---|---|---|
-| in-handler (model + guards) | 12.33 | 15.94 | 18.64 | 12.03 |
-| client round trip | 15.56 | 19.30 | 22.63 | 15.29 |
+| in-handler (model + guards) | 13.02 | 2161.57 | 5572.13 | 317.17 |
+| client round trip | 16.51 | 2164.98 | 5577.34 | 320.65 |
 200 lines in logs/predictions.jsonl; 20 sample lines:
-{"timestamp": "2026-12-19T17:12:12.462+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.585842, "flag": 1}, "confidence": 0.585842, "latency_ms": 18.404}
-{"timestamp": "2026-12-19T17:12:12.478+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 69.277, "confidence": 5.569, "latency_ms": 13.229}
-{"timestamp": "2026-12-19T17:12:12.494+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.081177, "flag": 0}, "confidence": 0.918823, "latency_ms": 12.805}
-{"timestamp": "2026-12-19T17:12:12.510+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 43.02, "confidence": 5.569, "latency_ms": 12.315}
-{"timestamp": "2026-12-19T17:12:12.525+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 30.331, "confidence": 5.569, "latency_ms": 12.42}
-{"timestamp": "2026-12-19T17:12:12.540+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 53.636, "confidence": 5.569, "latency_ms": 12.035}
-{"timestamp": "2026-12-19T17:12:12.560+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 49.54, "confidence": 5.569, "latency_ms": 15.906}
-{"timestamp": "2026-12-19T17:12:12.582+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.014803, "flag": 0}, "confidence": 0.985197, "latency_ms": 18.478}
-{"timestamp": "2026-12-19T17:12:12.605+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.048512, "flag": 0}, "confidence": 0.951488, "latency_ms": 19.242}
-{"timestamp": "2026-12-19T17:12:12.625+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 92.0, "confidence": 5.569, "latency_ms": 16.648}
-{"timestamp": "2026-12-19T17:12:12.647+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 50.812, "confidence": 5.569, "latency_ms": 17.546}
-{"timestamp": "2026-12-19T17:12:12.669+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.109127, "flag": 0}, "confidence": 0.890873, "latency_ms": 18.318}
-{"timestamp": "2026-12-19T17:12:12.692+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.246265, "flag": 0}, "confidence": 0.753735, "latency_ms": 18.63}
-{"timestamp": "2026-12-19T17:12:12.708+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 57.288, "confidence": 5.569, "latency_ms": 12.352}
-{"timestamp": "2026-12-19T17:12:12.727+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.214069, "flag": 0}, "confidence": 0.785931, "latency_ms": 15.183}
-{"timestamp": "2026-12-19T17:12:12.734+00:00", "model_version": "support-dense", "endpoint": "/support/ask", "prediction": {"refused": true, "sources": []}, "confidence": 0.1815, "latency_ms": 4.004}
-{"timestamp": "2026-12-19T17:12:12.741+00:00", "model_version": "support-dense", "endpoint": "/support/ask", "prediction": {"refused": true, "sources": []}, "confidence": 0.1982, "latency_ms": 3.635}
-{"timestamp": "2026-12-19T17:12:12.755+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 42.864, "confidence": 5.569, "latency_ms": 11.958}
-{"timestamp": "2026-12-19T17:12:12.773+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.080522, "flag": 0}, "confidence": 0.919478, "latency_ms": 12.989}
-{"timestamp": "2026-12-19T17:12:12.787+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 40.008, "confidence": 5.569, "latency_ms": 11.643}
+{"timestamp": "2026-12-19T19:10:58.952+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.585842, "flag": 1}, "confidence": 0.585842, "latency_ms": 28.707}
+{"timestamp": "2026-12-19T19:10:58.969+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 69.277, "confidence": 5.569, "latency_ms": 13.823}
+{"timestamp": "2026-12-19T19:10:58.987+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.081177, "flag": 0}, "confidence": 0.918823, "latency_ms": 14.447}
+{"timestamp": "2026-12-19T19:10:59.002+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 43.02, "confidence": 5.569, "latency_ms": 11.711}
+{"timestamp": "2026-12-19T19:10:59.017+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 30.331, "confidence": 5.569, "latency_ms": 11.614}
+{"timestamp": "2026-12-19T19:10:59.033+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 53.636, "confidence": 5.569, "latency_ms": 11.47}
+{"timestamp": "2026-12-19T19:10:59.051+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 49.54, "confidence": 5.569, "latency_ms": 13.398}
+{"timestamp": "2026-12-19T19:10:59.067+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.014803, "flag": 0}, "confidence": 0.985197, "latency_ms": 12.824}
+{"timestamp": "2026-12-19T19:10:59.083+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.048512, "flag": 0}, "confidence": 0.951488, "latency_ms": 13.032}
+{"timestamp": "2026-12-19T19:10:59.098+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 92.0, "confidence": 5.569, "latency_ms": 12.022}
+{"timestamp": "2026-12-19T19:10:59.114+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 50.812, "confidence": 5.569, "latency_ms": 12.858}
+{"timestamp": "2026-12-19T19:10:59.133+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.109127, "flag": 0}, "confidence": 0.890873, "latency_ms": 13.289}
+{"timestamp": "2026-12-19T19:10:59.149+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.246265, "flag": 0}, "confidence": 0.753735, "latency_ms": 13.597}
+{"timestamp": "2026-12-19T19:10:59.171+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 57.288, "confidence": 5.569, "latency_ms": 18.094}
+{"timestamp": "2026-12-19T19:10:59.192+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.214069, "flag": 0}, "confidence": 0.785931, "latency_ms": 18.097}
+{"timestamp": "2026-12-19T19:11:01.340+00:00", "model_version": "support-rerank", "endpoint": "/support/ask", "prediction": {"refused": false, "sources": ["ZPOL-RF-02", "ZPOL-PY-01", "ZPOL-RF-03"]}, "confidence": 0.6725, "latency_ms": 2144.867}
+{"timestamp": "2026-12-19T19:11:03.493+00:00", "model_version": "support-rerank", "endpoint": "/support/ask", "prediction": {"refused": false, "sources": ["ZPOL-QL-02", "ZPOL-QL-01", "ZPOL-RF-03"]}, "confidence": 0.4744, "latency_ms": 2149.122}
+{"timestamp": "2026-12-19T19:11:03.511+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 42.864, "confidence": 5.569, "latency_ms": 13.712}
+{"timestamp": "2026-12-19T19:11:03.528+00:00", "model_version": "cancel-e4146474", "endpoint": "/predict/cancel-risk", "prediction": {"probability": 0.080522, "flag": 0}, "confidence": 0.919478, "latency_ms": 13.628}
+{"timestamp": "2026-12-19T19:11:03.544+00:00", "model_version": "eta-bb61a79e", "endpoint": "/predict/eta", "prediction": 40.008, "confidence": 5.569, "latency_ms": 12.104}
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
 $ echo $?
 0
 ```
@@ -305,25 +310,26 @@ Docker Engine 29.9.3 was available. The sandbox that produced this log reaches t
 certificate authority, so the image was built from a temporary copy of the build context whose Dockerfile (`Dockerfile.sandbox`) is the committed
 `Dockerfile` plus two lines after `WORKDIR` that copy the proxy CA and point `PIP_CERT` at it. That copy and the CA are not part of the repository;
 on a normal machine the committed `Dockerfile` builds as is with `docker build -t order-intelligence-api:1.0 .` and runs with
-`docker run -p 8000:8000 order-intelligence-api:1.0`. `--network host` was needed only to reach the sandbox proxy.
+`docker run -p 8000:8000 order-intelligence-api:1.0`. `--network host` was needed only to reach the sandbox proxy. The image serves the
+fallback Part D path (`SUPPORT_LLM=stub`, `EMBEDDING_BACKEND=tfidf`, `RERANKER=none`), see `docs/decisions.md` DR-6.
 
-First (uncached) build, key lines of the BuildKit output (the full output also lists every downloaded wheel):
+Build, key lines of the BuildKit output (the installed-package list is truncated here):
 
 ```
 $ docker build --network host --build-arg HTTPS_PROXY --build-arg HTTP_PROXY -f Dockerfile.sandbox -t order-intelligence-api:1.0 .
-#1 DONE 0.0s
-#2 DONE 0.1s
+#1 DONE 0.1s
+#2 DONE 0.5s
 #3 DONE 0.0s
 #4 [ 1/14] FROM docker.io/library/python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 #4 DONE 0.0s
-#5 [ 2/14] WORKDIR /app
-#6 DONE 0.0s
+#5 DONE 0.2s
+#6 [ 2/14] WORKDIR /app
 #7 DONE 0.0s
 #8 [ 4/14] COPY requirements-api.txt .
 #8 DONE 0.0s
 #9 [ 5/14] RUN pip install --no-cache-dir -r requirements-api.txt
-#9 68.67 Successfully installed aiohappyeyeballs-2.7.1 aiohttp-3.14.5 aiohttp-retry-2.9.1 aiosignal-1.4.0 annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 attrs-26.1.0 bcrypt-5.1.0 build-1.6.1 certifi-2026.11.20 charset_normalizer-3.5.3 chromadb-1.5.9 click-8.5.1 cloudpickle-3.1.3 durationpy-0.12 fastapi-0.168.3 filelock-4.7.0 flatbuffers-26.12.11 frozenlist-1.8.0 fsspec-2026.9.0 googleapis-common-protos-1.76.0 grpcio-1.86.1 h11-0.16.0 hf-xet-1.8.2 httpcore-1.0.9 httpcore2-2.18.1 httptools-0.9.0 httpx-0.29.0 httpx2-2.18.1 huggingface-hub-2.8.0 idna-3.22 imbalanced-learn-0.14.2 importlib-resources-7.1.0 joblib-1.6.0 jsonschema-4.26.0 jsonschema-specifications-2025.9.1 kubernetes-37.0.3 markdown-it-py-4.4.0 mdurl-0.1.2 mmh3-5.3.2 multidict-7.3.0 narwhals-2.31.0 numpy-2.5.5 nvidia-nccl-cu13-2.32.7 oauthlib-4.0.1 onnxruntime-1.32.0 opentelemetry-api-1.46.2 opentelemetry-exporter-otlp-common-0.67b2 opentelemetry-exporter-otlp-proto-common-1.46.2 opentelemetry-exporter-otlp-proto-grpc-1.46.2 opentelemetry-proto-1.46.2 opentelemetry-sdk-1.46.2 opentelemetry-semantic-conventions-0.67b2 orjson-3.13.0 overrides-7.7.0 packaging-26.4 pandas-3.1.2 propcache-0.5.4 protobuf-7.37.1 pybase64-1.5.3 pydantic-2.14.4 pydantic-core-2.50.5 pydantic-settings-2.16.4 pygments-2.21.0 pypika-0.51.1 pyproject_hooks-1.3.3 python-dateutil-4.0.0 python-dotenv-1.2.4 pyyaml-6.0.5 referencing-0.37.0 requests-2.34.2 requests-oauthlib-2.0.0 rich-15.0.0 rpds-py-2026.9.1 scikit-learn-1.10.0 scipy-1.18.1 shellingham-1.5.4 sklearn-compat-0.1.7 starlette-1.11.2 tenacity-9.2.1 threadpoolctl-3.8.0 tokenizers-1.0.0 tqdm-4.70.2 truststore-0.10.5 typer-0.29.5 typing-extensions-4.16.0 typing-inspection-0.4.5 tzdata-2026.6 urllib3-2.8.1 uvicorn-0.58.0 uvloop-0.24.0 watchfiles-1.3.0 websocket-client-1.9.2 websockets-17.4 xgboost-3.4.1 yarl-1.25.1
-#9 DONE 70.3s
+#9 67.00 Successfully installed aiohappyeyeballs-2.7.1 aiohttp-3.14.5 aiohttp-retry-2.9.1 aiosignal-1.4.0 annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 attrs-26.1.0 bcrypt-5.1.0 build-1.6.1 certifi-2026.11.20 charset_normal ... (truncated)
+#9 DONE 68.5s
 #10 [ 6/14] COPY app/ app/
 #10 DONE 0.1s
 #11 [ 7/14] COPY guardrails/ guardrails/
@@ -341,9 +347,9 @@ $ docker build --network host --build-arg HTTPS_PROXY --build-arg HTTP_PROXY -f 
 #17 [13/14] COPY data/restaurants.csv data/help_center.json data/
 #17 DONE 0.0s
 #18 [14/14] RUN python scripts/partD_build_index.py
-#18 3.415 collection 'help_center' count = 18 (space: cosine) persisted in chroma_store/
-#18 DONE 3.7s
-#19 DONE 53.3s
+#18 2.420 collection 'help_center' count = 18 (space: cosine) persisted in chroma_store/
+#18 DONE 2.7s
+#19 DONE 39.5s
 exit=0
 ```
 
@@ -352,10 +358,10 @@ Image, run and health check:
 ```
 $ docker images order-intelligence-api:1.0
 REPOSITORY               TAG       IMAGE ID       SIZE
-order-intelligence-api   1.0       63d2cbfe21d8   1.76GB
+order-intelligence-api   1.0       8e0867f690bb   1.76GB
 
 $ docker run -d --name oi-api --network host order-intelligence-api:1.0
-a9d0b2b2410ea19651f19a1e3d95dfa786d84e928632109ac0f80a1bb1cf2711
+be83353984c12f69d1779c8855dbd2fd4ad2a05e1c63234b6a6a6ad89d9d673e
 
 $ curl -s --noproxy "*" http://127.0.0.1:8000/health
 {"status":"ok"}
@@ -365,8 +371,9 @@ INFO:     Started server process [1]
 INFO:     Waiting for application startup.
 INFO:     Application startup complete.
 INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
-INFO:     127.0.0.1:60156 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37744 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37756 - "POST /support/ask HTTP/1.1" 200 OK
 ```
 
-The `/health` call inside the container returns `{"status":"ok"}`. `/support/ask` also works inside the container because the image rebuilds the
-Chroma store at build time (`RUN python scripts/partD_build_index.py`).
+`/health` inside the container returns `{"status":"ok"}`. A `/support/ask` call was also made (the last log line); it works inside the
+container because the image rebuilds the Chroma store at build time.

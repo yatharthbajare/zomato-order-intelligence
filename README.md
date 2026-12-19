@@ -94,7 +94,7 @@ Run in this order (each line shows the key result the command prints; full outpu
 | 5 | `PYTHONPATH=. python scripts/partB_neural.py` | MLP test PR-AUC 0.287 vs XGBoost 0.317 -> XGBoost served |
 | 6 | `PYTHONPATH=. python scripts/partC_customer_intelligence.py` | `chosen K = 3`; `test RMSE global mean 1.1751, item-based 1.0055` |
 | 7 | `PYTHONPATH=. python scripts/partD_build_index.py` | `collection 'help_center' count = 18 (space: cosine)` |
-| 8 | `PYTHONPATH=. python scripts/partD_support_assistant.py` | triage few-shot accuracy 0.86; `best retriever for answers: dense`; threshold 0.25 |
+| 8 | `PYTHONPATH=. python scripts/partD_support_assistant.py` | triage accuracy 0.74 zero-shot / 0.79 few-shot; `best retriever for answers: rerank`; threshold 0.25 (about 3 min on CPU) |
 | 9 | `PYTHONPATH=. python tests/api_checks.py` | `ALL API CHECKS PASSED` (exit status 0) |
 | 10 | `PYTHONPATH=. python -m mlops.pipeline_gates` | `ALL GATES PASSED` (add `--constant-column distance_km` for the failing run, exit status 1) |
 | 11 | `PYTHONPATH=. python scripts/partE_load_test.py` | P50 / P95 / P99 latency over 200 requests and 20 log lines |
@@ -108,13 +108,14 @@ Every script fixes its random seeds to 42 (the generator keeps 2026) and reads a
 | dependency | choice used for the committed results | how to switch |
 |---|---|---|
 | Python stack | Python 3.12, NumPy 2.5.5, pandas 3.1.2, scikit-learn 1.10.0, XGBoost 3.4.1, SHAP 0.54.1, PyTorch 2.16.0 (CPU) | `requirements.txt` |
-| Language model (triage, answers, judge) | **deterministic stub**: triage keyword rules built from the prompt's label descriptions and worked examples; answers return the top retrieved policy verbatim; overlap-based judge. The Hugging Face hub was not reachable from the build machine | `SUPPORT_LLM=qwen` uses Qwen/Qwen2.5-0.5B-Instruct on CPU with greedy decoding |
-| Embedding model | **TF-IDF stand-in** (word 1-2 grams + char 3-5 grams, L2-normalised, cosine), labelled as such in the report | `EMBEDDING_BACKEND=minilm` uses sentence-transformers/all-MiniLM-L6-v2, then rebuild the index |
-| Cross-encoder | **none**, so the re-ranked column equals the hybrid column | `RERANKER=cross-encoder/ms-marco-MiniLM-L-6-v2` |
+| Language model (triage, answers, judge) | **Qwen/Qwen2.5-0.5B-Instruct** run locally on CPU through `transformers`, greedy decoding (`do_sample=False`), downloaded once from the Hugging Face hub (about 1 GB) | `SUPPORT_LLM=stub` uses the deterministic stub (keyword triage built from the prompt, top policy returned verbatim, overlap-based judge); it is also the automatic fallback if the model cannot be loaded |
+| Prompt-injection level 2 | rule-based intent classifier: Qwen 0.5B was tested as the classifier and caught 0 of 10 attacks (see the Part D report) | `SECURITY_CLASSIFIER=llm` |
+| Embedding model | **sentence-transformers/all-MiniLM-L6-v2** (384-d, normalised) | `EMBEDDING_BACKEND=tfidf` uses the TF-IDF stand-in (automatic fallback if the model cannot be loaded) |
+| Cross-encoder | **cross-encoder/ms-marco-MiniLM-L-6-v2** | `RERANKER=none` makes the re-ranked column equal to the hybrid column |
 | Vector store | ChromaDB 1.5.9, persisted locally, cosine space | |
-| Docker | Docker Engine 29.9.3; image built and `/health` called (evidence in the verification log) | |
+| Docker | Docker Engine 29.9.3; image built and `/health` called (evidence in the verification log). The slim image serves the fallback path (stub LLM, TF-IDF, no re-ranker, no PyTorch) | edit the `ENV` lines and add PyTorch to `requirements-api.txt` to serve the real models |
 
-If you switch any backend, re-run steps 7 and 8 so the report, the chosen retriever and the threshold match the new backend.
+The models download automatically on the first run of step 7 or 8 (from huggingface.co). If you switch any backend, re-run steps 7 and 8 so the report, the chosen retriever and the threshold match it.
 
 ## Run the API
 

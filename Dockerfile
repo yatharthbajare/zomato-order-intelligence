@@ -3,7 +3,10 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app
+    PYTHONPATH=/app \
+    SUPPORT_LLM=stub \
+    EMBEDDING_BACKEND=tfidf \
+    RERANKER=none
 
 WORKDIR /app
 
@@ -22,6 +25,7 @@ COPY scripts/partD_build_index.py scripts/
 COPY data/restaurants.csv data/help_center.json data/
 
 # 3. rebuild the (gitignored) Chroma store inside the image so /support/ask works offline
+#    (the slim image serves the documented fallback path: stub LLM + TF-IDF retrieval, no PyTorch)
 RUN python scripts/partD_build_index.py
 
 EXPOSE 8000

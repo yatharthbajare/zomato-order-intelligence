@@ -32,22 +32,24 @@
 * **Decision.** Serve `models/cancel_pipeline.joblib` (XGBoost); keep `models/cancel_mlp.pt` for periodic re-evaluation.
 * **Consequence.** Exact SHAP explanations per order, a 70 KB artefact and no PyTorch at serving time.
 
-## DR-5: Free-path fallbacks for the language model, embeddings and re-ranker
+## DR-5: Local open models for Part D, with deterministic fallbacks; rule-based injection classifier
 
-* **Context.** The build machine could not reach the Hugging Face hub, so Qwen2.5-0.5B, all-MiniLM-L6-v2 and a cross-encoder could not be downloaded.
-* **Decision.** Use the brief's documented fallbacks by default (deterministic stub LLM and judge, TF-IDF dense stand-in, re-rank = hybrid) and
-  keep the real models one environment variable away (`SUPPORT_LLM=qwen`, `EMBEDDING_BACKEND=minilm`, `RERANKER=<model id>`).
-* **Consequence.** Every Part D figure reproduces exactly on any machine. TF-IDF similarities are low, so the threshold guard (chosen by the
-  stated rule on the 0.25 to 0.50 grid) refuses many in-scope questions; this is reported, not hidden.
+* **Context.** The brief allows a small local model (Qwen2.5-0.5B), all-MiniLM-L6-v2 and a cross-encoder, or documented stubs. The first build
+  ran with the stubs because the Hugging Face hub was blocked; once it was allowed, the real models were run.
+* **Decision.** Use Qwen2.5-0.5B-Instruct, all-MiniLM-L6-v2 and ms-marco-MiniLM-L-6-v2 by default, each falling back automatically (with a printed
+  notice) to the stub, TF-IDF or no re-ranker if it cannot be loaded. Qwen 0.5B is **not** used as the level-2 injection classifier: it answered NO
+  to all 10 test attacks, so the rule-based intent classifier stays.
+* **Consequence.** Retrieval improves (MRR 0.86 with re-ranking versus 0.74 for the best TF-IDF retriever) and no golden question is refused, but the
+  0.5B generator sometimes contradicts the policy it was given, and the 0.5B judge does not notice; human review of accuracy remains necessary.
 
 ## DR-6: Docker image installs a serving subset of the requirements
 
 * **Context.** `requirements.txt` pins PyTorch and `transformers` for full reproduction; on Linux a default-index PyTorch pulls multi-gigabyte
-  CUDA libraries, and nothing in `app/` imports PyTorch with the default backends.
+  CUDA libraries, and the serving container does not need the language model.
 * **Decision.** The Dockerfile installs `requirements-api.txt` (same pins, minus PyTorch / transformers / SHAP) before copying the code, and
-  rebuilds the Chroma store at build time.
-* **Consequence.** A smaller image with cached dependency layers and a working `/support/ask` inside the container. Switching the container to
-  `SUPPORT_LLM=qwen` would require adding the CPU PyTorch wheel to that file.
+  rebuilds the Chroma store at build time; the image sets `SUPPORT_LLM=stub`, `EMBEDDING_BACKEND=tfidf` and `RERANKER=none`.
+* **Consequence.** A smaller image with cached dependency layers and a working `/support/ask` inside the container (fallback path). Serving the
+  real models from the container would require adding the CPU PyTorch wheel and `transformers` to that file and about 1 GB of model downloads.
 
 ## Risk register
 
