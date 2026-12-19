@@ -187,6 +187,13 @@ XGBoost randomised search (all 24 configurations, best first):
 | 0.5325 | 0.1716 | 5 | 14 | 391 | 0.7706 | 0.6064 | 6.0502 | 0.1446 |
 | 0.6873 | 0.1725 | 4 | 8 | 850 | 2.3625 | 0.7783 | 6.1127 | 0.1634 |
 
+Chosen configuration: **R04_lasso (Lasso, {"alpha": 0.01519911082952933})** with CV RMSE 5.418.
+The regularised linear models beat both tree ensembles by about 0.1 min (XGBoost) and 0.4 min (random forest). That is what
+the data suggest: delivery time grows roughly additively with distance, weather, rider load and the peak flag, so a linear model
+captures the structure exactly while the trees have to approximate straight lines with steps. The gaps between Lasso, Ridge and
+ElasticNet (under 0.005 min) are far smaller than one fold standard deviation, so the choice among them is practically a tie,
+and the sparser Lasso model is also the simplest to explain.
+
 `experiments/experiment_log.csv` (hash shortened here only):
 
 | run_id | model | data_version | params_json | cv_rmse_mean | cv_rmse_std | val_rmse | test_rmse | test_mae | test_r2 | notes |
@@ -246,7 +253,7 @@ data, so seasonal effects, new cities and festival peaks are outside what it has
 ## 8. Artefact
 
 `models/eta_pipeline.joblib` (Lasso, steps: build_features -> preprocess -> model), saved with `joblib.dump(..., compress=3)`.
-Size **0.00 MB** (limit 25 MB). SHA-256: `bb61a79e07ffeb5ea03f4ca5f887986c4a291a89d18ae39d6175f90ef84c3dc0`. The script reloads it and predicts five test rows to confirm it works.
+Size **3.4 KB** (limit 25 MB). SHA-256: `bb61a79e07ffeb5ea03f4ca5f887986c4a291a89d18ae39d6175f90ef84c3dc0`. The script reloads it and predicts five test rows to confirm it works.
 
 **Security note:** a joblib/pickle file executes code when it is loaded. Never load a model file from an untrusted source; verify the
 SHA-256 above before loading.
