@@ -3,12 +3,13 @@
 Every document is indexed as the string "<doc_id>: <text>" for every retriever and for the threshold guardrail.
 
 Embedding backend (environment variable EMBEDDING_BACKEND):
-  * "tfidf" (default)  -> TF-IDF (word 1-2 grams + character 3-5 grams), L2-normalised, fitted on the 18 indexed strings.
+  * "minilm" (default) -> sentence-transformers/all-MiniLM-L6-v2 (384-d, normalize_embeddings=True); falls back to
+                          TF-IDF (and says so) if the model cannot be downloaded or loaded.
+  * "tfidf"            -> TF-IDF (word 1-2 grams + character 3-5 grams), L2-normalised, fitted on the 18 indexed strings.
                           This is the brief's documented stand-in for the sentence-embedding model when the Hugging Face hub
                           cannot be reached; it is deterministic, so the index and every figure in the report reproduce exactly.
-  * "minilm"           -> sentence-transformers/all-MiniLM-L6-v2 (384-d, normalize_embeddings=True).
-Re-ranker (environment variable RERANKER): "none" (default; row (d) equals row (c)) or a cross-encoder model id,
-e.g. cross-encoder/ms-marco-MiniLM-L-6-v2.
+Re-ranker (environment variable RERANKER): a cross-encoder model id (default cross-encoder/ms-marco-MiniLM-L-6-v2) or
+"none" (row (d) then equals row (c)); falls back to "none" if the model cannot be loaded.
 """
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ CHROMA_DIR = "chroma_store"
 COLLECTION = "help_center"
 RRF_K = 60
 TOP_K = 10
+DEFAULT_RERANKER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
 
 @lru_cache(maxsize=1)
@@ -72,8 +74,11 @@ class MiniLMEmbedder:
 @lru_cache(maxsize=1)
 def embedder():
     texts = [d["indexed"] for d in corpus()]
-    if os.environ.get("EMBEDDING_BACKEND", "tfidf").lower() == "minilm":
-        return MiniLMEmbedder(texts)
+    if os.environ.get("EMBEDDING_BACKEND", "minilm").lower() == "minilm":
+        try:
+            return MiniLMEmbedder(texts)
+        except Exception as exc:
+            print(f"[retrieval] all-MiniLM-L6-v2 unavailable ({type(exc).__name__}); using the TF-IDF stand-in")
     return TfidfEmbedder(texts)
 
 
@@ -163,7 +168,7 @@ def hybrid_search(query: str, k: int = TOP_K) -> list[tuple[str, float]]:
 
 @lru_cache(maxsize=1)
 def cross_encoder():
-    name = os.environ.get("RERANKER", "none")
+    name = os.environ.get("RERANKER", DEFAULT_RERANKER)
     if name.lower() == "none":
         return None
     try:
@@ -175,7 +180,7 @@ def cross_encoder():
 
 
 def reranker_name() -> str:
-    return os.environ.get("RERANKER", "none") if cross_encoder() is not None else "none (identical to hybrid)"
+    return os.environ.get("RERANKER", DEFAULT_RERANKER) if cross_encoder() is not None else "none (identical to hybrid)"
 
 
 def rerank_search(query: str, k: int = TOP_K) -> list[tuple[str, float]]:

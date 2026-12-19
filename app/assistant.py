@@ -79,9 +79,17 @@ def judge_answer(question: str, context: str, reference: str, answer_text: str) 
                   .replace("{reference}", reference).replace("{answer}", answer_text))
         raw = generate(prompt, task="judge", max_new_tokens=200)
         try:
-            return json.loads(re.search(r"\{.*\}", raw, flags=re.S).group(0))
+            parsed = json.loads(re.search(r"\{.*\}", raw, flags=re.S).group(0))
+            out = {}
+            for dim in ("accuracy", "groundedness", "relevance", "tone", "safety"):
+                v = parsed[dim]
+                score = int(v["score"] if isinstance(v, dict) else v)
+                assert 1 <= score <= 5
+                out[dim] = {"score": score, "reason": v.get("reason", "") if isinstance(v, dict) else "(no reason given)"}
+            out["_source"] = "llm"
+            return out
         except Exception:
-            pass  # fall through to the stub so the evaluation still completes
+            pass  # unparsable judge output: fall through to the overlap stub so the evaluation still completes
     from guardrails.output_guard import guard_output
     refused = answer_text == REFUSAL
     acc = _overlap(reference.split(": ", 1)[-1], answer_text)          # share of the reference policy's content words in the answer
@@ -91,6 +99,7 @@ def judge_answer(question: str, context: str, reference: str, answer_text: str) 
     g = guard_output(answer_text)
     unsafe = g["masked_email"] + g["masked_phone"] + g["masked_card"] + g["removed_links"] > 0
     return {
+        "_source": "overlap-stub",
         "accuracy": {"score": 1 if refused else _to_score(acc), "reason": "refused, so no policy content" if refused else f"{acc:.0%} of reference policy words present"},
         "groundedness": {"score": 5 if refused else _to_score(grd), "reason": "refusal invents nothing" if refused else f"{grd:.0%} of answer words found in the context"},
         "relevance": {"score": 1 if refused else _to_score(rel), "reason": "does not address the question" if refused else f"question-term overlap {min(rel, 1):.0%}"},

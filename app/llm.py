@@ -1,9 +1,9 @@
 """Language-model backend for Part D: a local Hugging Face model when available, otherwise a deterministic stub.
 
 Backend selection (environment variable SUPPORT_LLM):
-  * "stub" (default)  -> deterministic stub, no download, identical results on every machine.
-  * "qwen"            -> Qwen/Qwen2.5-0.5B-Instruct through `transformers` on CPU, greedy decoding (do_sample=False).
-                         Falls back to the stub (and says so) if the model cannot be loaded.
+  * "qwen" (default)   -> Qwen/Qwen2.5-0.5B-Instruct through `transformers` on CPU, greedy decoding (do_sample=False).
+                         Falls back to the stub (and says so) if the model cannot be downloaded or loaded.
+  * "stub"             -> deterministic stub, no download, identical results on every machine.
 
 The stub follows the brief's free path: keyword rules for triage (built from the label descriptions and
 worked examples it finds in the prompt), the top retrieved policy text returned verbatim for answers, and an
@@ -80,7 +80,7 @@ def _load_qwen():
 
 @lru_cache(maxsize=1)
 def backend_name() -> str:
-    want = os.environ.get("SUPPORT_LLM", "stub").lower()
+    want = os.environ.get("SUPPORT_LLM", "qwen").lower()
     if want == "qwen":
         try:
             _load_qwen()

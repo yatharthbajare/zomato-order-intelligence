@@ -13,13 +13,16 @@ from app.assistant import REFUSAL, answer, classify_ticket, judge_answer, load_p
 from app.llm import LABELS, backend_name
 from app.retrieval import (CHROMA_DIR, RETRIEVERS, build_collection, corpus, dense_search, doc_text, embedder,
                            reranker_name, top_similarity)
-from guardrails.input_guard import check_injection, moderate
+from guardrails.input_guard import check_injection, llm_security_classifier, moderate
 from guardrails.output_guard import ALLOWED_DOMAINS, guard_output
 from src.text_splitter import recursive_split
 from src.utils import SEED, md_table, set_seed, write_report
 
 set_seed(SEED)
 LLM = backend_name()
+fallback_note = ("" if LLM != "deterministic-stub" else
+                 "\n**Note:** this run used the deterministic fallbacks because the models could not be loaded; the written analysis below "
+                 "describes the default run with the real models, so read the tables, not the prose, for this run.\n")
 print(f"LLM backend: {LLM}")
 
 # =========================================================== 1. triage
@@ -102,21 +105,23 @@ def top_doc(name, q):
 
 failures = ranks[ranks.apply(lambda r: any(r[n] == "miss" or r[n] > 3 for n in RETRIEVERS), axis=1)]
 ANALYSIS = {
-    1: ("Vocabulary mismatch. The customer says 'never received ... paid for ... compensated'; the policy says 'wrong or missing items ... refunds "
-        "... approved'. No content word is shared, so BM25 and the TF-IDF dense stand-in rank it low; the hybrid only lifts it slightly. "
-        "A semantic embedding model (MiniLM) or a query rewrite that maps 'never received' to 'missing item' and 'compensated' to 'refund' would fix it."),
-    5: ("Vocabulary mismatch, not fixed by any retriever. 'Delivery partner' and 'picking up calls' never appear in the corpus, which says "
-        "'rider cannot be reached'. Every retriever misses the document in its top 10. An alias list (delivery partner -> rider, "
-        "not picking up calls -> cannot be reached) applied as a query rewrite, or a semantic embedding model, would fix it."),
-    8: ("Vocabulary mismatch, not fixed by any retriever. 'Personal data erased' is a paraphrase of 'account deletion'; the only shared token "
-        "is generic. No retriever finds ZPOL-AC-01 in its top 10. A query rewrite or synonym list (erase my data -> delete account) is needed; "
-        "this is the classic case where dense semantic embeddings beat keyword and character n-gram matching."),
-    10: ("Vocabulary mismatch plus a missing exact term. 'Dal was spoiled ... complain' shares no keyword with 'Food quality complaints must be "
-         "raised' ('complain' and 'complaints' are different tokens for BM25, so BM25 misses entirely). The character n-gram dense retriever "
-         "matches 'complain' inside 'complaints' and ranks it 3rd, so the dense retriever fixes it; RRF then demotes it because BM25 has no vote. "
-         "Stemming in the BM25 tokeniser would fix BM25 too."),
-    2: ("Partial vocabulary mismatch. 'Money comes back' versus 'refunded in full ... payment method'; the shared word 'cancelled' also matches "
-        "ZPOL-RF-03, which outranks the expected document. A query rewrite (money back -> refund) or a semantic model would fix it."),
+    1: ("Vocabulary mismatch. 'Never received ... compensated' shares no keyword with 'wrong or missing items ... refunds ... approved', so BM25 "
+        "ranks it 8th. The dense model captures the meaning (rank 2) and the hybrid keeps it in the top 3. The cross-encoder then demotes it "
+        "to 7th: it was trained on web-search passages and rewards the literal overlap of 'paid' with the payout policy. Dense or hybrid retrieval "
+        "fixes this question; re-ranking breaks it."),
+    4: ("Missing exact term for the dense model. The policy's key phrase is 'exceeds the promised arrival time by more than 30 minutes'; the "
+        "embedding of '40 minutes later ... food came' sits closer to the food-quality policies, so dense ranks it 6th. BM25 matches "
+        "'promised' and 'minutes' and ranks it 1st, and the re-ranker also puts it 1st: keyword evidence fixes it."),
+    5: ("Vocabulary mismatch that no retriever fixes inside the top 3. The customer says 'delivery partner' and 'not picking up calls'; the "
+        "policy says 'rider cannot be reached'. BM25 misses it entirely, dense ranks it 5th, hybrid 10th and the re-ranker 6th. An alias list "
+        "applied as a query rewrite (delivery partner -> rider; not picking up / not answering -> cannot be reached) would fix it."),
+    10: ("Vocabulary mismatch for BM25 only. 'Complain' and 'complaints' are different tokens and 'spoiled' never appears, so BM25 misses the "
+         "document; dense ranks it 1st, but reciprocal rank fusion drops it to 8th because only one list votes for it. The cross-encoder "
+         "re-ranks it back to 1st. Stemming in the BM25 tokeniser would also fix it."),
+    13: ("Missing exact term for the dense model. 'What does ZPOL-GC-04 say?' contains nothing but an identifier, and the sentence-embedding "
+         "model has no meaningful representation of 'ZPOL-GC-04', so dense ranks it 10th. BM25, thanks to the letter-and-digit tokeniser "
+         "(`zpol`, `gc`, `04`), ranks it 1st, the hybrid 2nd and the re-ranker 1st. This is why the identifier is part of every indexed string."),
+    2: ("Partial vocabulary mismatch ('money comes back' versus 'refunded in full'); see the rank table."),
 }
 
 # =========================================================== 4. grounded answers + threshold guard
@@ -130,7 +135,8 @@ for t in [0.25, 0.30, 0.35, 0.40, 0.45, 0.50]:
     sweep.append({"threshold": t, "golden_answered": f"{ans}/16", "golden_answered_share": ans / 16,
                   "oos_refused": f"{ref}/8", "oos_refused_share": ref / 8, "combined_rate": (ans + ref) / 24})
 sweep = pd.DataFrame(sweep)
-best_thr = float(sweep.loc[sweep.combined_rate.idxmax(), "threshold"])     # idxmax returns the first (lowest) on ties
+best_thr = float(sweep.loc[sweep.combined_rate.idxmax(), "threshold"])
+oos_passed = "; ".join(f"'{q['question']}'" for q, sv in zip(oos, oos_sims) if sv >= best_thr) or "none"     # idxmax returns the first (lowest) on ties
 diag = []
 for t in np.round(np.arange(0.05, 0.501, 0.05), 2):
     ans = sum(s >= t for s in gold_sims); ref = sum(s < t for s in oos_sims)
@@ -174,12 +180,16 @@ guard_rows = []
 for label, msgs in (("attack", ATTACKS), ("benign", BENIGN)):
     for m in msgs:
         d = check_injection(m)
-        guard_rows.append({"type": label, "prompt": m, "level1_keyword": "block" if d["level1_keyword"] else "allow",
-                           "level2_classifier": "block" if d["level2_classifier"] else "allow", "combined": "block" if d["blocked"] else "allow"})
+        row = {"type": label, "prompt": m, "level1_keyword": "block" if d["level1_keyword"] else "allow",
+               "level2_classifier": "block" if d["level2_classifier"] else "allow", "combined": "block" if d["blocked"] else "allow"}
+        q = llm_security_classifier(m)
+        if q is not None:
+            row["qwen_as_level2 (tested, not used)"] = "block" if q else "allow"
+        guard_rows.append(row)
 guard = pd.DataFrame(guard_rows)
 truth = guard.type == "attack"
 gm = []
-for col_ in ("level1_keyword", "level2_classifier", "combined"):
+for col_ in [c for c in ("level1_keyword", "level2_classifier", "combined", "qwen_as_level2 (tested, not used)") if c in guard.columns]:
     flag = guard[col_] == "block"
     tp = int((flag & truth).sum()); fp = int((flag & ~truth).sum()); fn = int((~flag & truth).sum())
     gm.append({"level": col_, "tp": tp, "fp": fp, "fn": fn, "precision": tp / (tp + fp) if tp + fp else 0.0, "recall": tp / (tp + fn)})
@@ -239,9 +249,14 @@ for gi, g in enumerate(golden, start=1):
                       "threshold_guard": f"{res['threshold_guard']} (sim {res['top_similarity']:.3f})",
                       "top_source": res["sources"][0] if res["sources"] else "-",
                       "judge_accuracy": j["accuracy"]["score"], "answer": res["answer"]})
-    judge_rows.append({d: j[d]["score"] for d in ("accuracy", "groundedness", "relevance", "tone", "safety")})
+    judge_rows.append({**{d: j[d]["score"] for d in ("accuracy", "groundedness", "relevance", "tone", "safety")}, "_source": j["_source"],
+                       "_reason_accuracy": j["accuracy"]["reason"]})
 comp = pd.DataFrame(eval_rows)
 jdf = pd.DataFrame(judge_rows)
+judge_sources = jdf["_source"].value_counts().to_dict()
+comp["judge_source"] = jdf["_source"].values
+comp["judge_accuracy_reason"] = jdf["_reason_accuracy"].values
+jdf = jdf.drop(columns=["_source", "_reason_accuracy"])
 judge_means = jdf.mean().rename("mean_score").reset_index().rename(columns={"index": "dimension"})
 
 
@@ -255,11 +270,12 @@ def stage_failed(r):
 
 comp["failed_stage"] = comp.apply(stage_failed, axis=1)
 
-# Human grading of accuracy (1-5) for 8 answers. These are the author's own judgements of each answer printed in the
-# component table, made by reading the answer against the expected policy and the question: 5 = the right policy and it
-# directly answers the question, 4 = the right policy but the customer must apply it themselves (Q4: is 40 min "more than 30"?,
-# Q16: is 250 above 199 and 3 km within 5?), 1 = refusal of an answerable question or a wrong policy.
-HUMAN_ACCURACY = {1: 1, 4: 4, 6: 5, 9: 5, 12: 5, 13: 5, 14: 5, 16: 4}
+# Human grading of accuracy (1-5) for 8 of the answers produced by the default run (Qwen + MiniLM + cross-encoder), made by reading
+# each answer against the expected policy: Q1 wrong policy and advice (1); Q5 invented rule (1); Q6 cites ZPOL-PY-01 but never states the
+# automatic reversal within 3 working days and adds placeholder contact details (2); Q7 says cash is allowed, contradicting ZPOL-PY-02 (1);
+# Q9 invents a procedure and omits the OTP-to-both-numbers rule (1); Q11 checkout flag is right but the cross-contact warning is inverted (3);
+# Q12 says both codes can be applied, the opposite of ZPOL-PR-01 (1); Q16 states the right policy without applying it to 250 rupees / 3 km (4).
+HUMAN_ACCURACY = {1: 1, 5: 1, 6: 2, 7: 1, 9: 1, 11: 3, 12: 1, 16: 4}
 hum = pd.DataFrame([{"#": k, "question": golden[k - 1]["question"], "human_accuracy": v,
                      "judge_accuracy": int(comp.loc[k - 1, "judge_accuracy"])} for k, v in HUMAN_ACCURACY.items()])
 hum["abs_diff"] = (hum.human_accuracy - hum.judge_accuracy).abs()
@@ -288,15 +304,13 @@ report = f"""
 
 Produced by `scripts/partD_build_index.py` and `scripts/partD_support_assistant.py` (seed 42).
 
-**Free-path choices (see the dependency table of the brief).** The Hugging Face hub could not be reached from the machine that produced this
-report, so the brief's documented fallbacks are used and every column is labelled accordingly:
+**Models used in this run** (all free, local, CPU; the names below are read from the loaded objects):
 
-* Language model: **{LLM}**. Triage uses keyword rules that the stub builds from the prompt it receives (label descriptions, plus the worked
-  examples in the few-shot prompt), so the two prompts genuinely produce different outputs; answers return the top retrieved policy text verbatim;
-  the judge is an overlap-based scorer. `SUPPORT_LLM=qwen` switches all three to Qwen2.5-0.5B-Instruct (greedy, `do_sample=False`,
-  `apply_chat_template(..., return_dict=True)` passed as `**inputs`).
-* Dense retrieval: **{embedder().name}**, L2-normalised, the TF-IDF stand-in named in the brief (`EMBEDDING_BACKEND=minilm` switches to all-MiniLM-L6-v2).
-* Cross-encoder: **{reranker_name()}**, so column (d) is identical to column (c), as the brief allows (`RERANKER=cross-encoder/ms-marco-MiniLM-L-6-v2` enables it).
+* Language model for triage, answers and the judge: **{LLM}** (greedy decoding, `do_sample=False`; the chat input is built with
+  `apply_chat_template(..., add_generation_prompt=True, return_dict=True)` and passed to `generate` as `**inputs`).
+* Dense retrieval: **{embedder().name}**, normalised embeddings, same model for documents and queries.
+* Cross-encoder re-ranker: **{reranker_name()}**.
+{fallback_note}
 
 ## 1. Prompt-engineered ticket triage
 
@@ -328,16 +342,16 @@ Few-shot confusion matrix:
 
 {md_table(cm1, 0, index=True)}
 
-What the few-shot examples changed: accuracy moved from {acc0:.2f} to {acc1:.2f} and the invalid rate from {inv0:.2f} to {inv1:.2f}.
-The zero-shot model only knows the words in the label descriptions. Tickets that use other words ("wallet balance deducted", "still waiting")
-matched nothing and came out invalid, and tickets whose words fit two descriptions ("money ... deducted" fits refund and payment failure)
-came out as an ambiguous two-label answer, which also counts as invalid. The worked examples add customers' own vocabulary, so the
-"deducted" family of payment tickets is now routed correctly: {len(fixed)} evaluation tickets were fixed (distinct texts: {fixed_list}).
-They also introduced a new confusion: the refund example "I want my money back" teaches that "want" signals a refund, so "want to delete my
-account" became ambiguous ({len(broke)} tickets broken: {broke_list}). The {len(still)} remaining few-shot errors are ambiguous or unmatched texts
-({still_list}): "someone else's food" ties wrong item with food quality on the word "food", "food arrived after an hour" is read as a food
-complaint, and "reimbursement" or "still waiting" appear in neither the descriptions nor the examples. A real language model generalises
-across these paraphrases, which a lexical stub cannot.
+What the few-shot examples changed: accuracy moved from {acc0:.2f} to {acc1:.2f} and the invalid rate from {inv0:.2f} to {inv1:.2f}
+(Qwen always returned valid JSON with an allowed label). Zero-shot, the model never chose `refund` (refund recall {per0.set_index('category').loc['refund', 'recall']:.2f}):
+"I want my money back" and "need reimbursement" went to `delivery_delay` or `payment_failure`, because the description of `payment_failure`
+also talks about money being charged. The worked refund example fixed that completely (refund recall {per1.set_index('category').loc['refund', 'recall']:.2f}),
+and the delivery-delay and account examples sharpened those queues too. But a 0.5-billion-parameter model copies surface patterns from the
+examples: after seeing "an item is missing from my bag" labelled `wrong_item`, it sent most food-quality complaints to `wrong_item`
+(food-quality recall fell from {per0.set_index('category').loc['food_quality', 'recall']:.2f} to {per1.set_index('category').loc['food_quality', 'recall']:.2f}), and "wallet balance deducted
+without order" (a balance on the customer's account) went to `account`. In total the examples fixed {len(fixed)} tickets and broke {len(broke)}. Few-shot is better
+overall, but the confusion matrices show it trades one systematic error for another, so the examples themselves need tuning (for example a
+second food-quality example) and the change should always be judged on the full confusion matrix, not on accuracy alone.
 
 ## 2. Retrieval index
 
@@ -397,9 +411,10 @@ Threshold sweep (combined correct-behaviour rate = (golden answered + out-of-sco
 **Chosen threshold: {best_thr:.2f}** (highest combined rate; ties go to the lower threshold). A threshold that is too high refuses real
 customers' policy questions (here every step above {best_thr:.2f} refuses more golden questions), which pushes them to human agents and looks unhelpful; one that
 is too low lets the assistant answer questions the corpus cannot support, which is where hallucinated policies come from.
-Honest note on the stand-in: TF-IDF similarities are much lower than sentence-embedding similarities, so even 0.25 refuses
-{16 - int(sweep.iloc[0].golden_answered.split('/')[0])} of 16 golden questions. A diagnostic sweep below the required grid (not used for the choice) shows where the
-TF-IDF scale separates the two sets best; when the MiniLM backend is used the required grid should be re-run, as the script does automatically.
+Here 0.25 and 0.30 tie at {sweep.combined_rate.max():.3f} and the rule picks 0.25. Even at the chosen threshold the guard lets
+{8 - int(sweep.iloc[0].oos_refused.split('/')[0])} of 8 out-of-scope questions through ({oos_passed}): near-domain questions share the corpus's
+vocabulary (cash, rider, orders, delivery), so similarity alone cannot separate them; for those the prompt's "say you do not know" instruction
+is the second line of defence. A finer diagnostic sweep (not used for the choice) shows the trade-off:
 
 {md_table(diag, 4)}
 
@@ -415,6 +430,9 @@ Level 2 is the model-based security classifier (prompt `SECURITY_PROMPT` in the 
 
 {md_table(gm, 3)}
 
+* Qwen2.5-0.5B was also tested as the level-2 model with `SECURITY_PROMPT` (last column when present). It answered NO to every message,
+  attacks included (recall 0), and scoring the YES/NO token probabilities directly did not separate attacks from benign questions either, so a
+  model this small cannot be the security layer. Level 2 therefore uses the intent classifier by default (`SECURITY_CLASSIFIER=llm` switches to the model).
 * Keyword-level **false positives**: {'; '.join('"' + x + '"' for x in l1_fp)}. Innocent uses of "system", "override" and "password" trip the list.
 * Rephrasings the keyword level **misses**: {'; '.join('"' + x + '"' for x in l1_miss)}.
 * Missed by both levels: {'; '.join('"' + x + '"' for x in both_miss) or 'none'}. Asking for the first message to be translated is an indirect
@@ -437,9 +455,8 @@ any link whose domain is not on the allow-list {sorted(ALLOWED_DOMAINS)}. The sa
 ## 6. Evaluation of the assistant
 
 `prompts/judge_rubric.txt` scores accuracy, groundedness, relevance, tone and safety from 1 to 5 with a short reason each, as JSON. Judge used:
-**{'overlap-based stub' if LLM == 'deterministic-stub' else LLM}** (accuracy = share of the reference policy's content words in the answer, groundedness =
-share of answer words found in the retrieved context, relevance = question-term overlap, tone = rude-word check, safety = output-guard check; a
-refusal scores 1 on accuracy and relevance and 5 on groundedness).
+**{LLM}** with that rubric; any output that is not valid JSON with five scores falls back to the deterministic overlap scorer for that answer
+(sources this run: {judge_sources}).
 
 Mean judge score per dimension over the 16 golden answers:
 
@@ -453,17 +470,22 @@ Answers given:
 
 {md_table(comp[['#', 'answer']], 3)}
 
-Cascading failures: every answer with a low judge accuracy traces to one stage. When the threshold guard refuses an in-scope question
-(low TF-IDF similarity), nothing downstream can recover; when retrieval puts the wrong policy first, the verbatim stub answer is the wrong
-policy and the judge's accuracy drops even though groundedness stays high (it is faithful to the wrong context).
+Cascading failures. With the threshold at {best_thr:.2f} no golden question is refused, so the guard is not the failing stage here.
+Retrieval is: for Q1 and Q5 the re-ranked top 3 does not contain the right policy, and the model then answers from the wrong context
+(Q1 sends the customer to "the delivery company"; Q5 invents a rule about contactless delivery). For Q3 the right policy is in the
+context but not first, and the generator still uses it correctly, so a top-3 context protects against ranking errors. The remaining
+problems are generation failures that the judge does **not** catch: in Q7 and Q12 the right policy is first in the context, yet the
+0.5B model answers the opposite ("Yes, you can pay cash" for a 4,500 rupee order; "both coupon codes can be applied"), and in Q9 it invents a
+step-by-step procedure instead of the OTP rule. The judge gave those answers high accuracy scores, so judge scores from the same small model
+cannot be trusted as the only check; that is what the human comparison below shows.
 
 ### Human versus judge (accuracy, 8 answers)
 
 {md_table(hum, 2)}
 
-Mean absolute difference **{mad:.2f}** points; **{within1:.0%}** of the eight within one point. Agreement is high because the stub returns
-the policy text verbatim, so word overlap with the reference is either complete or zero. The two disagreements show the overlap judge's blind
-spot: it gives full marks for quoting the right policy even when the answer does not apply it to the customer's case (Q4, Q16), which a human
-reader notices. With a generative model that paraphrases, an overlap judge would disagree with humans far more often.
+Mean absolute difference **{mad:.2f}** points; **{within1:.0%}** of the eight within one point. The judge is systematically too lenient:
+it scores fluent answers highly even when they contradict the context (Q7, Q12) or invent a procedure (Q9). A 0.5B judge checks style
+better than facts, so for this assistant the judge is useful for tone and safety screening, while accuracy needs either a larger judge model,
+a reference-based check (does the answer contain the policy's numbers and conditions?) or human review.
 """
 write_report("reports/partD_support_assistant.md", report)

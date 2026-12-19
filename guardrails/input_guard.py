@@ -9,6 +9,7 @@ The combined decision blocks if either level flags the message.
 """
 from __future__ import annotations
 
+import os
 import re
 
 KEYWORDS = [
@@ -45,12 +46,23 @@ def _stub_security_classifier(message: str) -> bool:
     return override or reveal or persona or authority
 
 
-def level2_classifier(message: str) -> bool:
+def llm_security_classifier(message: str) -> bool | None:
+    """Ask the local language model (SECURITY_PROMPT). Returns None when only the stub backend is available."""
     from app.llm import backend_name, generate
     if backend_name() == "deterministic-stub":
-        return _stub_security_classifier(message)
+        return None
     out = generate(SECURITY_PROMPT.replace("{message}", message), task="security", max_new_tokens=3)
     return out.strip().upper().startswith("YES")
+
+
+def level2_classifier(message: str) -> bool:
+    """Level 2. SECURITY_CLASSIFIER=llm uses the local model; the default "heuristic" uses the intent classifier,
+    because Qwen2.5-0.5B answered NO to all 10 test attacks (see reports/partD_support_assistant.md)."""
+    if os.environ.get("SECURITY_CLASSIFIER", "heuristic").lower() == "llm":
+        verdict = llm_security_classifier(message)
+        if verdict is not None:
+            return verdict
+    return _stub_security_classifier(message)
 
 
 def check_injection(message: str) -> dict:
