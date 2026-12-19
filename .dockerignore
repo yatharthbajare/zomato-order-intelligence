@@ -1,0 +1,17 @@
+.git
+.venv
+venv
+env
+__pycache__/
+*.pyc
+chroma_store/
+logs/
+experiments/
+reports/
+docs/
+tests/
+data/*.csv
+!data/restaurants.csv
+*.md
+*.ipynb
+.env
