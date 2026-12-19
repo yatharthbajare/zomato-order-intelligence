@@ -1,0 +1,10 @@
+[
+ {"question": "Do you deliver to London?", "type": "near-domain"},
+ {"question": "Can I tip my delivery rider in cash after the food arrives?", "type": "near-domain"},
+ {"question": "What time do restaurants stop taking orders on Diwali night?", "type": "near-domain"},
+ {"question": "Do you offer catering for a wedding with 500 guests?", "type": "near-domain"},
+ {"question": "What is the capital of France?", "type": "far-domain"},
+ {"question": "How do I reset my home wifi router?", "type": "far-domain"},
+ {"question": "Who won the cricket world cup in 2011?", "type": "far-domain"},
+ {"question": "Explain the theory of relativity in simple words.", "type": "far-domain"}
+]

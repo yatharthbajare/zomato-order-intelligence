@@ -1,0 +1,8 @@
+{
+ "retriever": "dense",
+ "threshold": 0.25,
+ "context_docs": 3,
+ "embedding_backend": "tfidf-word1-2+char3-5 (stand-in for all-MiniLM-L6-v2)",
+ "llm_backend": "deterministic-stub",
+ "reranker": "none (identical to hybrid)"
+}
